@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REST IN SENSOR — Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black:      #060608;
+    --deep:       #0a0a0f;
+    --surface:    #0f0f16;
+    --surface2:   #16161f;
+    --border:     #1e1e2e;
+    --red:        #c0152a;
+    --red-bright: #e8192f;
+    --red-dim:    #7a0d1a;
+    --red-glow:   rgba(192,21,42,0.25);
+    --red-faint:  rgba(192,21,42,0.08);
+    --amber:      #d4621a;
+    --green:      #1a8a4a;
+    --text:       #d8d0cc;
+    --text-dim:   #7a7270;
+    --text-faint: #3a3635;
+    --mono:       'Share Tech Mono', monospace;
+    --serif:      'Cinzel', serif;
+    --sans:       'Rajdhani', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--black);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+    cursor: default;
+  }
+
+  /* ── NOISE TEXTURE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.6;
+  }
+
+  /* ── SCANLINES ── */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.05) 2px,
+      rgba(0,0,0,0.05) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: relative;
+    padding: 2rem 3rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(180deg, rgba(192,21,42,0.05) 0%, transparent 100%);
+  }
+
+  .logo-group { display: flex; align-items: center; gap: 1.2rem; }
+
+  .coffin-icon {
+    width: 40px;
+    height: 50px;
+    opacity: 0.9;
+  }
+
+  .brand h1 {
+    font-family: var(--serif);
+    font-size: 1.1rem;
+    font-weight: 900;
+    letter-spacing: 0.35em;
+    color: var(--red-bright);
+    text-transform: uppercase;
+    line-height: 1;
+  }
+
+  .brand p {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.2em;
+    color: var(--text-dim);
+    margin-top: 0.25rem;
+  }
+
+  .status-cluster {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  .ws-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+  }
+
+  .ws-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    transition: all 0.3s;
+  }
+
+  .ws-dot.connected {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green), 0 0 16px rgba(26,138,74,0.4);
+    animation: pulse-green 2s ease-in-out infinite;
+  }
+
+  .ws-dot.disconnected { background: var(--red); }
+
+  @keyframes pulse-green {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .current-time {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--red-bright);
+    letter-spacing: 0.08em;
+  }
+
+  /* ── TABS ── */
+  nav.tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--deep);
+    padding: 0 3rem;
+  }
+
+  .tab-btn {
+    font-family: var(--serif);
+    font-size: 0.7rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 0.9rem 2rem;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    position: relative;
+  }
+
+  .tab-btn:hover { color: var(--text); }
+
+  .tab-btn.active {
+    color: var(--red-bright);
+    border-bottom-color: var(--red-bright);
+  }
+
+  /* ── MAIN LAYOUT ── */
+  main {
+    padding: 2rem 3rem;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ── LIVE MONITOR GRID ── */
+  .monitor-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .sensor-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .sensor-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--red), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .sensor-card:hover::before { opacity: 1; }
+  .sensor-card:hover { border-color: var(--red-dim); }
+
+  .card-label {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .card-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .metric-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 2.8rem;
+    line-height: 1;
+    color: var(--red-bright);
+    font-weight: normal;
+    transition: color 0.3s;
+  }
+
+  .metric-val.warning { color: var(--amber); }
+  .metric-val.ok { color: #4dc87a; }
+
+  .metric-unit {
+    font-family: var(--sans);
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  .metric-sub {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    margin-top: 0.5rem;
+  }
+
+  /* ── MOTION INDICATOR ── */
+  .motion-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.9rem;
+    border-radius: 1px;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    margin-top: 0.5rem;
+    transition: all 0.3s;
+  }
+
+  .motion-badge.still {
+    background: rgba(26,138,74,0.1);
+    border: 1px solid rgba(26,138,74,0.3);
+    color: #4dc87a;
+  }
+
+  .motion-badge.moving {
+    background: rgba(192,21,42,0.15);
+    border: 1px solid var(--red-dim);
+    color: var(--red-bright);
+    animation: flicker 0.5s ease-in-out infinite alternate;
+  }
+
+  @keyframes flicker {
+    from { opacity: 1; }
+    to   { opacity: 0.7; }
+  }
+
+  /* ── ORIENTATION VISUAL ── */
+  .orientation-viz {
+    display: flex;
+    gap: 1rem;
+    margin-top: 0.8rem;
+  }
+
+  .axis-bar {
+    flex: 1;
+  }
+
+  .axis-label {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.3rem;
+  }
+
+  .axis-track {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: visible;
+    position: relative;
+  }
+
+  .axis-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--red-dim), var(--red-bright));
+    border-radius: 2px;
+    transition: width 0.5s ease;
+    min-width: 2px;
+  }
+
+  .axis-val {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--red-bright);
+    margin-top: 0.2rem;
+  }
+
+  /* ── COFFIN DIAGRAM (spans 2 cols) ── */
+  .coffin-status-card {
+    grid-column: span 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .coffin-svg-wrap {
+    position: relative;
+    margin: 0.5rem auto;
+  }
+
+  /* ── RAW DATA STREAM ── */
+  .data-stream {
+    grid-column: span 3;
+    background: var(--deep);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 1rem 1.5rem;
+    height: 120px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .stream-label {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.2em;
+    color: var(--red-dim);
+    margin-bottom: 0.5rem;
+  }
+
+  #streamLog {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    line-height: 1.8;
+    overflow: hidden;
+  }
+
+  #streamLog span { display: block; animation: slidein 0.2s ease; }
+  #streamLog span.new { color: var(--red-bright); }
+
+  @keyframes slidein {
+    from { opacity: 0; transform: translateX(-4px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  /* ── SECTION TITLE ── */
+  .section-title {
+    font-family: var(--serif);
+    font-size: 0.75rem;
+    letter-spacing: 0.4em;
+    color: var(--red-bright);
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .section-title::before, .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--red-dim));
+  }
+
+  .section-title::after {
+    background: linear-gradient(90deg, var(--red-dim), transparent);
+  }
+
+  /* ── REGISTRATION FORM ── */
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .form-group.full { grid-column: span 2; }
+
+  label {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.2em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  input, select, textarea {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 0.9rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    width: 100%;
+  }
+
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--red-dim);
+    box-shadow: 0 0 0 2px var(--red-faint);
+  }
+
+  select option { background: var(--surface2); }
+
+  textarea { resize: vertical; min-height: 80px; }
+
+  .form-actions {
+    grid-column: span 2;
+    display: flex;
+    gap: 1rem;
+    justify-content: flex-end;
+    margin-top: 0.5rem;
+  }
+
+  .btn-primary {
+    font-family: var(--serif);
+    font-size: 0.7rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 0.9rem 2.5rem;
+    background: var(--red);
+    color: #fff;
+    border: none;
+    cursor: pointer;
+    border-radius: 1px;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-primary::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, transparent 50%);
+  }
+
+  .btn-primary:hover {
+    background: var(--red-bright);
+    box-shadow: 0 0 20px var(--red-glow);
+    transform: translateY(-1px);
+  }
+
+  .btn-secondary {
+    font-family: var(--serif);
+    font-size: 0.7rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 0.9rem 2rem;
+    background: transparent;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    border-radius: 1px;
+    transition: all 0.2s;
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--red-dim);
+    color: var(--text);
+  }
+
+  /* ── RECORDS TABLE ── */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+
+  thead {
+    background: var(--deep);
+    border-bottom: 1px solid var(--red-dim);
+  }
+
+  th {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: var(--red-bright);
+    text-transform: uppercase;
+    padding: 0.9rem 1.2rem;
+    text-align: left;
+    font-weight: normal;
+  }
+
+  td {
+    padding: 0.85rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--sans);
+  }
+
+  tbody tr { transition: background 0.15s; }
+  tbody tr:hover { background: var(--red-faint); }
+  tbody tr:last-child td { border-bottom: none; }
+
+  .badge {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    border-radius: 1px;
+  }
+
+  .badge-active {
+    background: rgba(26,138,74,0.15);
+    color: #4dc87a;
+    border: 1px solid rgba(26,138,74,0.3);
+  }
+
+  .badge-done {
+    background: var(--red-faint);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+
+  /* ── TOAST ── */
+  #toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    background: var(--surface2);
+    border: 1px solid var(--red-dim);
+    border-left: 3px solid var(--red-bright);
+    padding: 1rem 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--text);
+    letter-spacing: 0.05em;
+    border-radius: 1px;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.3s;
+    z-index: 9999;
+    max-width: 320px;
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* ── ALERT BOX ── */
+  .alert-box {
+    background: rgba(192,21,42,0.08);
+    border: 1px solid var(--red-dim);
+    border-left: 3px solid var(--red-bright);
+    padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    display: none;
+  }
+
+  .alert-box.show { display: block; }
+
+  /* ── CONNECTING OVERLAY ── */
+  #connectingOverlay {
+    position: fixed;
+    inset: 0;
+    background: var(--black);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+    gap: 2rem;
+  }
+
+  #connectingOverlay h2 {
+    font-family: var(--serif);
+    font-size: 0.8rem;
+    letter-spacing: 0.5em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .init-bar {
+    width: 300px;
+    height: 2px;
+    background: var(--border);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  .init-progress {
+    height: 100%;
+    background: linear-gradient(90deg, var(--red-dim), var(--red-bright));
+    animation: loading 1.5s ease forwards;
+    width: 0;
+  }
+
+  @keyframes loading {
+    to { width: 100%; }
+  }
+
+  .init-lines {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text-faint);
+    text-align: left;
+    letter-spacing: 0.05em;
+    line-height: 2;
+  }
+
+  .init-lines span { display: block; }
+  .init-lines .lit { color: var(--red-dim); }
+
+  /* ── SMALL STATS ── */
+  .stats-row {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .stat-mini {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1rem 1.5rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .stat-mini .num {
+    font-family: var(--mono);
+    font-size: 1.8rem;
+    color: var(--red-bright);
+    line-height: 1;
+  }
+
+  .stat-mini .lbl {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.2em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 900px) {
+    main { padding: 1.5rem 1.5rem; }
+    nav.tabs { padding: 0 1.5rem; }
+    header { padding: 1.5rem; }
+    .monitor-grid { grid-template-columns: 1fr 1fr; }
+    .data-stream { grid-column: span 2; }
+    .form-grid { grid-template-columns: 1fr; }
+    .form-group.full { grid-column: span 1; }
+    .form-actions { grid-column: span 1; flex-direction: column; }
+    .stats-row { flex-wrap: wrap; }
+  }
+
+  @media (max-width: 600px) {
+    .monitor-grid { grid-template-columns: 1fr; }
+    .data-stream { grid-column: span 1; }
+  }
+</style>
+</head>
+<body>
+
+<!-- INIT OVERLAY -->
+<div id="connectingOverlay">
+  <svg class="coffin-icon" viewBox="0 0 60 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M18 2 L42 2 L54 18 L54 70 Q54 76 48 78 L12 78 Q6 76 6 70 L6 18 Z"
+          stroke="#c0152a" stroke-width="1.5" fill="rgba(192,21,42,0.05)"
+          stroke-dasharray="200" stroke-dashoffset="200">
+      <animate attributeName="stroke-dashoffset" from="200" to="0" dur="1.2s" ease="ease-out" fill="freeze"/>
+    </path>
+    <line x1="20" y1="40" x2="40" y2="40" stroke="#c0152a" stroke-width="0.8" opacity="0.5"/>
+    <line x1="30" y1="32" x2="30" y2="48" stroke="#c0152a" stroke-width="0.8" opacity="0.5"/>
+  </svg>
+  <h2>COFFIN SLEEP RITUAL</h2>
+  <div class="init-bar"><div class="init-progress"></div></div>
+  <div class="init-lines">
+    <span class="lit">▸ INITIALIZING SENSOR ARRAY...</span>
+    <span>▸ LOADING DHT11 MODULE</span>
+    <span>▸ LOADING MAX30102 MODULE</span>
+    <span>▸ LOADING MPU-6050 MODULE</span>
+    <span>▸ CONNECTING WEBSOCKET</span>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo-group">
+    <svg class="coffin-icon" viewBox="0 0 60 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M18 2 L42 2 L54 18 L54 70 Q54 76 48 78 L12 78 Q6 76 6 70 L6 18 Z"
+            stroke="#c0152a" stroke-width="1.5" fill="rgba(192,21,42,0.08)"/>
+      <line x1="20" y1="42" x2="40" y2="42" stroke="#c0152a" stroke-width="1" opacity="0.6"/>
+      <line x1="30" y1="34" x2="30" y2="50" stroke="#c0152a" stroke-width="1" opacity="0.6"/>
+    </svg>
+    <div class="brand">
+      <h1>COFFIN SLEEP RITUAL</h1>
+      <p>BIOMETRIC MONITORING SYSTEM ⬡ v2.4.1</p>
+    </div>
+  </div>
+  <div class="status-cluster">
+    <div class="ws-status">
+      <div class="ws-dot disconnected" id="wsDot"></div>
+      <span id="wsLabel">DISCONNECTED</span>
+    </div>
+    <div class="current-time" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- TABS -->
+<nav class="tabs">
+  <button class="tab-btn active" onclick="switchTab('monitor', this)">◈ LIVE MONITOR</button>
+  <button class="tab-btn" onclick="switchTab('register', this)">⬡ REGISTER</button>
+  <button class="tab-btn" onclick="switchTab('records', this)">▦ RECORDS</button>
+</nav>
+
+<main>
+
+  <!-- ══ TAB: LIVE MONITOR ══ -->
+  <div class="tab-panel active" id="tab-monitor">
+
+    <div id="noSignalAlert" class="alert-box">
+      ⚠ SENSOR SIGNAL LOST — ตรวจสอบการเชื่อมต่อ WebSocket และอุปกรณ์ในโลง
+    </div>
+
+    <div class="monitor-grid">
+
+      <!-- DHT11: TEMPERATURE -->
+      <div class="sensor-card">
+        <div class="card-label">DHT11 — TEMPERATURE</div>
+        <div class="metric-row">
+          <div class="metric-val" id="tempVal">--</div>
+          <div class="metric-unit">°C</div>
+        </div>
+        <div class="metric-sub" id="heatIndex">Heat Index: --</div>
+        <svg width="100%" height="40" style="margin-top:0.8rem">
+          <polyline id="tempGraph" points="" fill="none" stroke="var(--red-dim)" stroke-width="1.5" opacity="0.7"/>
+        </svg>
+      </div>
+
+      <!-- DHT11: HUMIDITY -->
+      <div class="sensor-card">
+        <div class="card-label">DHT11 — HUMIDITY</div>
+        <div class="metric-row">
+          <div class="metric-val" id="humVal">--</div>
+          <div class="metric-unit">%RH</div>
+        </div>
+        <div class="metric-sub" id="humStatus">Status: --</div>
+        <svg width="100%" height="40" style="margin-top:0.8rem">
+          <polyline id="humGraph" points="" fill="none" stroke="#1a5a8a" stroke-width="1.5" opacity="0.7"/>
+        </svg>
+      </div>
+
+      <!-- MAX30102: HEART RATE & SpO2 -->
+      <div class="sensor-card" style="grid-row: span 2;">
+        <div class="card-label">MAX30102 — VITALS</div>
+        <div style="margin-bottom: 1.2rem;">
+          <div class="metric-sub" style="margin-bottom:0.3rem">HEART RATE</div>
+          <div class="metric-row">
+            <div class="metric-val" id="bpmVal">--</div>
+            <div class="metric-unit">BPM</div>
+          </div>
+        </div>
+        <div style="margin-bottom: 1rem;">
+          <div class="metric-sub" style="margin-bottom:0.3rem">BLOOD OXYGEN (SpO₂)</div>
+          <div class="metric-row">
+            <div class="metric-val ok" id="spo2Val">--</div>
+            <div class="metric-unit">%</div>
+          </div>
+        </div>
+        <!-- Heartbeat visual -->
+        <svg id="ecgSvg" width="100%" height="50" viewBox="0 0 220 50" style="margin-top:0.5rem">
+          <polyline id="ecgLine"
+            points="0,25 20,25 30,25 35,5 40,45 45,25 60,25 80,25 90,25 95,5 100,45 105,25 120,25 140,25 150,25 155,5 160,45 165,25 180,25 220,25"
+            fill="none" stroke="var(--red-bright)" stroke-width="1.5"
+            stroke-dasharray="500" stroke-dashoffset="0">
+            <animate attributeName="stroke-dashoffset" from="500" to="-500" dur="3s" repeatCount="indefinite"/>
+          </polyline>
+        </svg>
+        <div class="metric-sub" id="fingerStatus" style="margin-top:0.5rem">Finger: NOT DETECTED</div>
+      </div>
+
+      <!-- MPU-6050: MOTION -->
+      <div class="sensor-card">
+        <div class="card-label">MPU-6050 — MOTION</div>
+        <div id="motionBadge" class="motion-badge still">● STILL</div>
+        <div class="orientation-viz">
+          <div class="axis-bar">
+            <div class="axis-label">ACCEL X</div>
+            <div class="axis-track">
+              <div class="axis-fill" id="axX" style="width:50%"></div>
+            </div>
+            <div class="axis-val" id="axXv">0.00</div>
+          </div>
+          <div class="axis-bar">
+            <div class="axis-label">ACCEL Y</div>
+            <div class="axis-track">
+              <div class="axis-fill" id="axY" style="width:50%"></div>
+            </div>
+            <div class="axis-val" id="axYv">0.00</div>
+          </div>
+          <div class="axis-bar">
+            <div class="axis-label">ACCEL Z</div>
+            <div class="axis-track">
+              <div class="axis-fill" id="axZ" style="width:50%"></div>
+            </div>
+            <div class="axis-val" id="axZv">0.00</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MPU-6050: ORIENTATION -->
+      <div class="sensor-card">
+        <div class="card-label">MPU-6050 — ORIENTATION</div>
+        <div style="display:flex; gap:1.5rem; align-items:center; justify-content:center; margin-top:0.5rem;">
+          <div style="text-align:center;">
+            <div style="font-family:var(--mono);font-size:0.6rem;color:var(--text-dim);letter-spacing:0.1em;">PITCH</div>
+            <div class="metric-val" id="angXv" style="font-size:1.6rem;">--</div>
+            <div class="metric-unit">°</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="font-family:var(--mono);font-size:0.6rem;color:var(--text-dim);letter-spacing:0.1em;">ROLL</div>
+            <div class="metric-val" id="angYv" style="font-size:1.6rem;">--</div>
+            <div class="metric-unit">°</div>
+          </div>
+        </div>
+        <!-- Tilt visual -->
+        <div style="display:flex;justify-content:center;margin-top:1rem;">
+          <svg width="80" height="80" viewBox="-40 -40 80 80">
+            <ellipse cx="0" cy="0" rx="35" ry="35" fill="none" stroke="var(--border)" stroke-width="1"/>
+            <line x1="-30" y1="0" x2="30" y2="0" stroke="var(--text-faint)" stroke-width="0.5"/>
+            <line x1="0" y1="-30" x2="0" y2="30" stroke="var(--text-faint)" stroke-width="0.5"/>
+            <g id="tiltIndicator">
+              <circle cx="0" cy="-15" r="6" fill="none" stroke="var(--red)" stroke-width="1.5"/>
+              <line x1="0" y1="-21" x2="0" y2="0" stroke="var(--red)" stroke-width="1.5" opacity="0.5"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- RAW STREAM -->
+      <div class="data-stream">
+        <div class="stream-label">▸ SERIAL DATA STREAM</div>
+        <div id="streamLog"></div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- ══ TAB: REGISTER ══ -->
+  <div class="tab-panel" id="tab-register">
+    <div class="section-title">REGISTER NEW SESSION</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>ชื่อ-นามสกุล / Full Name</label>
+        <input type="text" id="regName" placeholder="กรอกชื่อ-นามสกุล">
+      </div>
+      <div class="form-group">
+        <label>อายุ / Age</label>
+        <input type="number" id="regAge" placeholder="อายุ" min="1" max="120">
+      </div>
+      <div class="form-group">
+        <label>เพศ / Gender</label>
+        <select id="regGender">
+          <option value="">-- เลือก --</option>
+          <option>ชาย / Male</option>
+          <option>หญิง / Female</option>
+          <option>อื่นๆ / Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>โทรศัพท์ / Phone</label>
+        <input type="tel" id="regPhone" placeholder="0xx-xxx-xxxx">
+      </div>
+      <div class="form-group">
+        <label>วัตถุประสงค์ / Purpose</label>
+        <select id="regPurpose">
+          <option value="">-- เลือก --</option>
+          <option>แก้เคล็ด / Ritual Cleansing</option>
+          <option>ต่ออายุ / Life Extension Ritual</option>
+          <option>สะเดาะเคราะห์ / Bad Luck Dispel</option>
+          <option>ทดลอง / Experimental</option>
+          <option>อื่นๆ / Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>ระยะเวลา (นาที) / Duration (min)</label>
+        <input type="number" id="regDuration" placeholder="30" min="5" max="180">
+      </div>
+      <div class="form-group">
+        <label>โรคประจำตัว / Medical Conditions</label>
+        <input type="text" id="regMedical" placeholder="ถ้าไม่มี ใส่ — (dash)">
+      </div>
+      <div class="form-group">
+        <label>ผู้ดูแล / Attendant</label>
+        <input type="text" id="regAttendant" placeholder="ชื่อผู้ดูแลประจำโลง">
+      </div>
+      <div class="form-group full">
+        <label>หมายเหตุ / Notes</label>
+        <textarea id="regNotes" placeholder="บันทึกเพิ่มเติม..."></textarea>
+      </div>
+      <div class="form-actions">
+        <button class="btn-secondary" onclick="clearForm()">CLEAR</button>
+        <button class="btn-primary" onclick="registerSession()">⬡ START SESSION</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB: RECORDS ══ -->
+  <div class="tab-panel" id="tab-records">
+
+    <div class="stats-row">
+      <div class="stat-mini">
+        <div class="num" id="statTotal">0</div>
+        <div class="lbl">TOTAL SESSIONS</div>
+      </div>
+      <div class="stat-mini">
+        <div class="num" id="statToday">0</div>
+        <div class="lbl">TODAY</div>
+      </div>
+      <div class="stat-mini">
+        <div class="num" id="statActive">0</div>
+        <div class="lbl">ACTIVE NOW</div>
+      </div>
+      <div class="stat-mini">
+        <div class="num" id="statAvgBPM">--</div>
+        <div class="lbl">AVG HEART RATE</div>
+      </div>
+    </div>
+
+    <div class="section-title">SESSION RECORDS</div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>NAME</th>
+            <th>AGE</th>
+            <th>PURPOSE</th>
+            <th>DURATION</th>
+            <th>ATTENDANT</th>
+            <th>AVG BPM</th>
+            <th>AVG SpO₂</th>
+            <th>AVG TEMP</th>
+            <th>DATE/TIME</th>
+            <th>STATUS</th>
+          </tr>
+        </thead>
+        <tbody id="recordsBody">
+          <tr>
+            <td colspan="11" style="text-align:center;color:var(--text-faint);padding:2rem;font-family:var(--mono);font-size:0.65rem;letter-spacing:0.1em;">
+              NO RECORDS — REGISTER A SESSION TO BEGIN
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+</main>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+const WS_URL = 'ws://10.73.197.153:81'; 
+
+let ws = null;
+let sessions = JSON.parse(localStorage.getItem('coffinSessions') || '[]');
+let activeSessionId = null;
+let sensorHistory = { temp: [], hum: [] };
+let currentSensorData = null;
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+window.addEventListener('load', () => {
+    // ซ่อนหน้าจอ Loading
+    setTimeout(() => {
+        const overlay = document.getElementById('connectingOverlay');
+        if(overlay) {
+            overlay.style.opacity = '0';
+            overlay.style.transition = 'opacity 0.5s';
+            setTimeout(() => overlay.remove(), 500);
+        }
+    }, 2200);
+
+    startClock();
+    renderRecords();
+    connectWebSocket(); // เริ่มการเชื่อมต่อ
+});
+
+// ═══════════════════════════════════════════════
+//  WEBSOCKET LOGIC
+// ═══════════════════════════════════════════════
+function connectWebSocket() {
+    console.log("Attempting to connect to: " + WS_URL);
+    
+    try {
+        ws = new WebSocket(WS_URL);
+
+        ws.onopen = () => {
+            setWsStatus(true);
+            document.getElementById('noSignalAlert').classList.remove('show');
+            showToast('⬡ WebSocket connected');
+        };
+
+        ws.onmessage = (e) => {
+            try {
+                const data = JSON.parse(e.data);
+                if (data.status === 'connected') return;
+                processSensorData(data);
+                updateStreamLog(e.data); // แสดงข้อมูลดิบที่ด้านล่าง
+            } catch (err) {
+                console.warn('JSON parse error:', err);
+            }
+        };
+
+        ws.onclose = () => {
+            setWsStatus(false);
+            document.getElementById('noSignalAlert').classList.add('show');
+            // พยายามเชื่อมต่อใหม่ทุก 3 วินาที
+            setTimeout(connectWebSocket, 3000);
+        };
+
+        ws.onerror = (err) => {
+            console.error("WebSocket Error:", err);
+            ws.close();
+        };
+    } catch (e) {
+        console.error("Connection Error:", e);
+        setTimeout(connectWebSocket, 3000);
+    }
+}
+
+function setWsStatus(connected) {
+    const dot = document.getElementById('wsDot');
+    const lbl = document.getElementById('wsLabel');
+    if(dot && lbl) {
+        dot.className = 'ws-dot ' + (connected ? 'connected' : 'disconnected');
+        lbl.textContent = connected ? 'CONNECTED' : 'DISCONNECTED';
+    }
+}
+
+// ═══════════════════════════════════════════════
+//  DEMO MODE (no hardware? simulate data)
+// ═══════════════════════════════════════════════
+let demoInterval = null;
+
+function startDemo() {
+  if (demoInterval) return;
+  demoInterval = setInterval(() => {
+    const fake = {
+      ts: Date.now(),
+      dht11: {
+        temp: (33 + Math.random() * 4).toFixed(1),
+        humidity: (60 + Math.random() * 20).toFixed(1)
+      },
+      max30102: {
+        bpm: Math.floor(60 + Math.random() * 30),
+        spo2: Math.floor(95 + Math.random() * 5),
+        finger: true
+      },
+      mpu6050: {
+        ax: (Math.random() * 0.4 - 0.2).toFixed(3),
+        ay: (Math.random() * 0.4 - 0.2).toFixed(3),
+        az: (1 + Math.random() * 0.1 - 0.05).toFixed(3),
+        angX: (Math.random() * 10 - 5).toFixed(1),
+        angY: (Math.random() * 10 - 5).toFixed(1),
+        motion: Math.random() > 0.85
+      }
+    };
+    processSensorData(fake);
+  }, 2000);
+}
+
+// Toggle demo with keyboard: press 'D'
+document.addEventListener('keydown', e => {
+  if (e.key === 'D' || e.key === 'd') {
+    if (!demoInterval) {
+      startDemo();
+      showToast('▸ DEMO MODE ON — press D to stop');
+    } else {
+      clearInterval(demoInterval);
+      demoInterval = null;
+      showToast('▸ DEMO MODE OFF');
+    }
+  }
+});
+
+// ═══════════════════════════════════════════════
+//  PROCESS SENSOR DATA
+// ═══════════════════════════════════════════════
+function processSensorData(data) {
+  currentSensorData = data;
+
+  // DHT11
+  const t = parseFloat(data.dht11?.temp);
+  const h = parseFloat(data.dht11?.humidity);
+  if (!isNaN(t)) {
+    document.getElementById('tempVal').textContent = t.toFixed(1);
+    document.getElementById('heatIndex').textContent =
+      'Heat Index: ' + calcHeatIndex(t, h).toFixed(1) + ' °C';
+    pushGraphPoint(sensorHistory.temp, t, 'tempGraph', 60, -10, 50);
+    colorMetric('tempVal', t, 30, 36);
+  }
+  if (!isNaN(h)) {
+    document.getElementById('humVal').textContent = h.toFixed(1);
+    document.getElementById('humStatus').textContent =
+      'Status: ' + (h > 75 ? 'HIGH ⚠' : h < 40 ? 'DRY' : 'NORMAL');
+    pushGraphPoint(sensorHistory.hum, h, 'humGraph', 100, 0, 100);
+  }
+
+  // MAX30102
+  const bpm = data.max30102?.bpm;
+  const spo2 = data.max30102?.spo2;
+  const finger = data.max30102?.finger;
+  if (bpm !== undefined) {
+    document.getElementById('bpmVal').textContent = bpm > 0 ? bpm : '--';
+    colorMetric('bpmVal', bpm, 60, 100);
+  }
+  if (spo2 !== undefined) {
+    document.getElementById('spo2Val').textContent = spo2 > 0 ? spo2 : '--';
+    colorMetric('spo2Val', spo2, 90, 95);
+  }
+  document.getElementById('fingerStatus').textContent =
+    'Finger: ' + (finger ? '✓ DETECTED' : 'NOT DETECTED');
+
+  // MPU-6050
+  const ax = parseFloat(data.mpu6050?.ax);
+  const ay = parseFloat(data.mpu6050?.ay);
+  const az = parseFloat(data.mpu6050?.az);
+  const angX = parseFloat(data.mpu6050?.angX);
+  const angY = parseFloat(data.mpu6050?.angY);
+  const motion = data.mpu6050?.motion;
+
+  if (!isNaN(ax)) {
+    document.getElementById('axXv').textContent = ax.toFixed(2) + ' g';
+    document.getElementById('axX').style.width = Math.min(100, (Math.abs(ax) * 100)).toFixed(0) + '%';
+  }
+  if (!isNaN(ay)) {
+    document.getElementById('axYv').textContent = ay.toFixed(2) + ' g';
+    document.getElementById('axY').style.width = Math.min(100, (Math.abs(ay) * 100)).toFixed(0) + '%';
+  }
+  if (!isNaN(az)) {
+    document.getElementById('axZv').textContent = az.toFixed(2) + ' g';
+    document.getElementById('axZ').style.width = Math.min(100, (Math.abs(az) * 100)).toFixed(0) + '%';
+  }
+  if (!isNaN(angX)) document.getElementById('angXv').textContent = angX.toFixed(1);
+  if (!isNaN(angY)) document.getElementById('angYv').textContent = angY.toFixed(1);
+
+  // Tilt indicator
+  if (!isNaN(angX) && !isNaN(angY)) {
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const px = clamp(angY / 90 * 25, -25, 25);
+    const py = clamp(-angX / 90 * 25, -25, 25);
+    document.getElementById('tiltIndicator').setAttribute('transform',
+      `translate(${px.toFixed(1)}, ${py.toFixed(1)})`);
+  }
+
+  // Motion badge
+  const badge = document.getElementById('motionBadge');
+  badge.className = 'motion-badge ' + (motion ? 'moving' : 'still');
+  badge.innerHTML = motion ? '● MOVING' : '● STILL';
+
+  // Stream log
+  addStreamLog(JSON.stringify({ t, h, bpm, spo2, motion }));
+
+  // Update active session accumulator
+  if (activeSessionId !== null) updateSessionAccumulator(bpm, spo2, t);
+}
+
+function updateStreamLog(rawJson) {
+    const log = document.getElementById('streamLog');
+    const span = document.createElement('span');
+    span.className = 'new';
+    span.textContent = `[${new Date().toLocaleTimeString()}] INCOMING: ${rawJson}`;
+    log.prepend(span);
+    if (log.children.length > 5) log.lastElementChild.remove();
+}
+
+// ═══════════════════════════════════════════════
+//  GRAPHS
+// ═══════════════════════════════════════════════
+function pushGraphPoint(arr, val, svgId, width, min, max) {
+  arr.push(val);
+  if (arr.length > 30) arr.shift();
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  const h = 40;
+  const pts = arr.map((v, i) => {
+    const x = (i / 29) * width;
+    const y = h - ((v - min) / (max - min)) * h;
+    return `${x},${Math.max(0, Math.min(h, y)).toFixed(1)}`;
+  }).join(' ');
+  svg.setAttribute('points', pts);
+}
+
+// ═══════════════════════════════════════════════
+//  METRIC COLOR
+// ═══════════════════════════════════════════════
+function colorMetric(id, val, warn, ok) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'metric-val ' + (val >= ok ? 'ok' : val >= warn ? '' : 'warning');
+}
+
+// ═══════════════════════════════════════════════
+//  STREAM LOG
+// ═══════════════════════════════════════════════
+function addStreamLog(text) {
+  const log = document.getElementById('streamLog');
+  const ts = new Date().toLocaleTimeString('th-TH', { hour12: false });
+  const span = document.createElement('span');
+  span.className = 'new';
+  span.textContent = `[${ts}] ${text}`;
+  log.insertBefore(span, log.firstChild);
+  setTimeout(() => span.classList.remove('new'), 500);
+  while (log.children.length > 5) log.removeChild(log.lastChild);
+}
+
+// ═══════════════════════════════════════════════
+//  HEAT INDEX (Simplified Steadman)
+// ═══════════════════════════════════════════════
+function calcHeatIndex(t, h) {
+  if (t < 27) return t;
+  const hi = -8.78469475556 + 1.61139411 * t + 2.33854883889 * h
+    - 0.14611605 * t * h - 0.012308094 * t * t
+    - 0.0164248277778 * h * h + 0.002211732 * t * t * h
+    + 0.00072546 * t * h * h - 0.000003582 * t * t * h * h;
+  return hi;
+}
+
+// ═══════════════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════════════
+function startClock() {
+  const tick = () => {
+    document.getElementById('clock').textContent =
+      new Date().toLocaleTimeString('th-TH', { hour12: false });
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+// ═══════════════════════════════════════════════
+//  TAB SWITCH
+// ═══════════════════════════════════════════════
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+  if (id === 'records') renderRecords();
+}
+
+// ═══════════════════════════════════════════════
+//  REGISTER SESSION
+// ═══════════════════════════════════════════════
+function registerSession() {
+  const name     = document.getElementById('regName').value.trim();
+  const age      = document.getElementById('regAge').value;
+  const gender   = document.getElementById('regGender').value;
+  const phone    = document.getElementById('regPhone').value.trim();
+  const purpose  = document.getElementById('regPurpose').value;
+  const duration = document.getElementById('regDuration').value;
+  const medical  = document.getElementById('regMedical').value.trim();
+  const attendant= document.getElementById('regAttendant').value.trim();
+  const notes    = document.getElementById('regNotes').value.trim();
+
+  if (!name || !purpose || !duration) {
+    showToast('⚠ กรุณากรอกข้อมูลที่จำเป็น');
+    return;
+  }
+
+  const session = {
+    id: Date.now(),
+    name, age, gender, phone, purpose, duration, medical, attendant, notes,
+    datetime: new Date().toLocaleString('th-TH'),
+    status: 'active',
+    avgBPM: [],
+    avgSPO2: [],
+    avgTemp: []
+  };
+
+  sessions.push(session);
+  activeSessionId = session.id;
+  saveData();
+  showToast(`⬡ SESSION STARTED — ${name}`);
+  clearForm();
+  switchTab('monitor', document.querySelectorAll('.tab-btn')[0]);
+
+  // Auto-complete after duration
+  const ms = parseInt(duration) * 60 * 1000;
+  setTimeout(() => completeSession(session.id), ms);
+}
+
+// ─── UPDATE ACCUMULATOR ────────────────────────
+function updateSessionAccumulator(bpm, spo2, temp) {
+  const s = sessions.find(x => x.id === activeSessionId);
+  if (!s) return;
+  if (bpm > 0)  s.avgBPM.push(bpm);
+  if (spo2 > 0) s.avgSPO2.push(spo2);
+  if (temp > 0) s.avgTemp.push(temp);
+  saveData();
+}
+
+function completeSession(id) {
+  const s = sessions.find(x => x.id === id);
+  if (!s) return;
+  s.status = 'done';
+  if (activeSessionId === id) activeSessionId = null;
+  saveData();
+  showToast(`✓ SESSION COMPLETE — ${s.name}`);
+}
+
+// ═══════════════════════════════════════════════
+//  CLEAR FORM
+// ═══════════════════════════════════════════════
+function clearForm() {
+  ['regName','regAge','regGender','regPhone','regPurpose',
+   'regDuration','regMedical','regAttendant','regNotes'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  RENDER RECORDS
+// ═══════════════════════════════════════════════
+function renderRecords() {
+  const tbody = document.getElementById('recordsBody');
+  if (!sessions.length) {
+    tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--text-faint);padding:2rem;font-family:var(--mono);font-size:0.65rem;letter-spacing:0.1em;">NO RECORDS — REGISTER A SESSION TO BEGIN</td></tr>`;
+  } else {
+    tbody.innerHTML = sessions.slice().reverse().map((s, i) => {
+      const avgBPM  = s.avgBPM.length  ? (s.avgBPM.reduce((a,b)=>a+b,0)/s.avgBPM.length).toFixed(0)   : '--';
+      const avgSPO2 = s.avgSPO2.length ? (s.avgSPO2.reduce((a,b)=>a+b,0)/s.avgSPO2.length).toFixed(1)  : '--';
+      const avgTemp = s.avgTemp.length  ? (s.avgTemp.reduce((a,b)=>a+b,0)/s.avgTemp.length).toFixed(1)  : '--';
+      const badge   = s.status === 'active'
+        ? `<span class="badge badge-active">ACTIVE</span>`
+        : `<span class="badge badge-done">DONE</span>`;
+      return `<tr>
+        <td style="color:var(--text-faint);font-family:var(--mono);font-size:0.65rem;">${sessions.length - i}</td>
+        <td style="font-weight:600;">${s.name}</td>
+        <td>${s.age || '--'}</td>
+        <td style="color:var(--text-dim);font-size:0.78rem;">${s.purpose}</td>
+        <td style="font-family:var(--mono);font-size:0.72rem;">${s.duration} min</td>
+        <td>${s.attendant || '--'}</td>
+        <td style="font-family:var(--mono);color:var(--red-bright);">${avgBPM}</td>
+        <td style="font-family:var(--mono);color:#4dc87a;">${avgSPO2}${avgSPO2!=='--'?'%':''}</td>
+        <td style="font-family:var(--mono);">${avgTemp}${avgTemp!=='--'?'°C':''}</td>
+        <td style="font-family:var(--mono);font-size:0.65rem;color:var(--text-dim);">${s.datetime}</td>
+        <td>${badge}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Stats
+  const today = new Date().toLocaleDateString('th-TH');
+  document.getElementById('statTotal').textContent = sessions.length;
+  document.getElementById('statToday').textContent = sessions.filter(s =>
+    s.datetime.includes(today.split('/')[0])).length;
+  document.getElementById('statActive').textContent = sessions.filter(s => s.status === 'active').length;
+  const allBPM = sessions.flatMap(s => s.avgBPM);
+  document.getElementById('statAvgBPM').textContent = allBPM.length
+    ? (allBPM.reduce((a,b)=>a+b,0)/allBPM.length).toFixed(0) : '--';
+}
+
+// ═══════════════════════════════════════════════
+//  SAVE / LOAD
+// ═══════════════════════════════════════════════
+function saveData() {
+  localStorage.setItem('coffinSessions', JSON.stringify(sessions));
+}
+
+// ═══════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+</script>
+</body>
+</html>
